@@ -271,7 +271,7 @@ class VMwareDvSwitchPvlans(PyVmomi):
                 # Check if desired PVLANs are configured
                 for primary_vlan in self.primary_pvlans:
                     primary_pvlan_id = self.get_primary_pvlan_option(primary_vlan)
-                    promiscuous_found = other_found = False
+                    promiscuous_found = False
                     for pvlan_object in self.dvs.config.pvlanConfig:
                         if pvlan_object.primaryVlanId == primary_pvlan_id and pvlan_object.pvlanType == 'promiscuous':
                             promiscuous_found = True
@@ -297,9 +297,8 @@ class VMwareDvSwitchPvlans(PyVmomi):
                                     if (pvlan_object_2.primaryVlanId == secondary_vlan_primary_vlan_id
                                             and pvlan_object_2.secondaryVlanId == secondary_pvlan_id
                                             and pvlan_object_2.pvlanType == pvlan_type):
-                                        other_found = True
                                         break
-                                if not other_found:
+                                else:
                                     changed = True
                                     changed_list_add.append(
                                         '%s (%s, %s)' % (pvlan_type, primary_pvlan_id, secondary_pvlan_id)

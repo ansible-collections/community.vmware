@@ -1,0 +1,2 @@
+bugfixes:
+  - vmware_dvswitch_pvlans - configure missing secondary private VLANs even when an already configured VLAN appears earlier in the requested list (https://github.com/ansible-collections/community.vmware/issues/2573).
