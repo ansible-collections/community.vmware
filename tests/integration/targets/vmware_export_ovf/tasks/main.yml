@@ -52,6 +52,18 @@
         that:
           - "ovf_template.changed == true"
           - "ovf_template.instance.device_files | length >= 1"
+    - name: Read the manifest after exporting to the same directory again
+      slurp:
+        src: "{{ ovf_template.instance.manifest }}"
+      register: ovf_manifest
+
+    - name: Verify the manifest has one entry per exported file
+      assert:
+        that:
+          - manifest_lines | length == ovf_template.instance.device_files | length + 1
+          - manifest_lines | unique(case_sensitive=true) | length == manifest_lines | length
+      vars:
+        manifest_lines: "{{ (ovf_manifest.content | b64decode).splitlines() }}"
   always:
     - name: Clean up the temporary dir
       file:

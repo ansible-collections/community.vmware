@@ -174,40 +174,37 @@ class VMwareExportVmOvf(PyVmomi):
 
     def download_device_files(self, headers, temp_target_disk, device_url, lease_updater, total_bytes_written,
                               total_bytes_to_write):
-        mf_content = 'SHA256(' + os.path.basename(temp_target_disk) + ')= '
         sha256_hash = hashlib.sha256()
         response = None
 
-        with open(self.mf_file, 'a') as mf_handle:
-            with open(temp_target_disk, 'wb') as handle:
-                try:
-                    response = open_url(device_url, headers=headers, validate_certs=False, timeout=self.download_timeout)
-                except Exception as err:
-                    lease_updater.httpNfcLease.HttpNfcLeaseAbort()
-                    lease_updater.stop()
-                    self.module.fail_json(msg='Exception caught when getting %s, %s' % (device_url, to_text(err)))
-                if not response:
-                    lease_updater.httpNfcLease.HttpNfcLeaseAbort()
-                    lease_updater.stop()
-                    self.module.fail_json(msg='Getting %s failed' % device_url)
-                if response.getcode() >= 400:
-                    lease_updater.httpNfcLease.HttpNfcLeaseAbort()
-                    lease_updater.stop()
-                    self.module.fail_json(msg='Getting %s return code %d' % (device_url, response.getcode()))
-                current_bytes_written = 0
+        with open(temp_target_disk, 'wb') as handle:
+            try:
+                response = open_url(device_url, headers=headers, validate_certs=False, timeout=self.download_timeout)
+            except Exception as err:
+                lease_updater.httpNfcLease.HttpNfcLeaseAbort()
+                lease_updater.stop()
+                self.module.fail_json(msg='Exception caught when getting %s, %s' % (device_url, to_text(err)))
+            if not response:
+                lease_updater.httpNfcLease.HttpNfcLeaseAbort()
+                lease_updater.stop()
+                self.module.fail_json(msg='Getting %s failed' % device_url)
+            if response.getcode() >= 400:
+                lease_updater.httpNfcLease.HttpNfcLeaseAbort()
+                lease_updater.stop()
+                self.module.fail_json(msg='Getting %s return code %d' % (device_url, response.getcode()))
+            current_bytes_written = 0
+            block = response.read(self.chunk_size)
+            while block:
+                handle.write(block)
+                sha256_hash.update(block)
+                handle.flush()
+                os.fsync(handle.fileno())
+                current_bytes_written += len(block)
                 block = response.read(self.chunk_size)
-                while block:
-                    handle.write(block)
-                    sha256_hash.update(block)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                    current_bytes_written += len(block)
-                    block = response.read(self.chunk_size)
-                written_percent = ((current_bytes_written + total_bytes_written) * 100) / total_bytes_to_write
-                lease_updater.progressPercent = int(written_percent)
-            mf_handle.write(mf_content + sha256_hash.hexdigest() + '\n')
+            written_percent = ((current_bytes_written + total_bytes_written) * 100) / total_bytes_to_write
+            lease_updater.progressPercent = int(written_percent)
         self.facts['device_files'].append(temp_target_disk)
-        return current_bytes_written
+        return current_bytes_written, sha256_hash.hexdigest()
 
     def export_to_ovf_files(self, vm_obj):
         self.create_export_dir(vm_obj=vm_obj)
@@ -217,6 +214,7 @@ class VMwareExportVmOvf(PyVmomi):
         self.download_timeout = self.params['download_timeout']
 
         ovf_files = []
+        manifest_entries = []
         # get http nfc lease firstly
         http_nfc_lease = vm_obj.ExportVm()
         # create a thread to track file download progress
@@ -260,12 +258,12 @@ class VMwareExportVmOvf(PyVmomi):
                         if '*' in device_url:
                             device_url = device_url.replace('*', self.params['hostname'])
                         if file_download:
-                            current_bytes_written = self.download_device_files(headers=headers,
-                                                                               temp_target_disk=temp_target_disk,
-                                                                               device_url=device_url,
-                                                                               lease_updater=lease_updater,
-                                                                               total_bytes_written=total_bytes_written,
-                                                                               total_bytes_to_write=total_bytes_to_write)
+                            current_bytes_written, digest = self.download_device_files(
+                                headers=headers, temp_target_disk=temp_target_disk, device_url=device_url,
+                                lease_updater=lease_updater, total_bytes_written=total_bytes_written,
+                                total_bytes_to_write=total_bytes_to_write,
+                            )
+                            manifest_entries.append('SHA256(%s)= %s\n' % (device_file_name, digest))
                             total_bytes_written += current_bytes_written
                             ovf_file = vim.OvfManager.OvfFile()
                             ovf_file.deviceId = deviceUrl.key
@@ -298,12 +296,12 @@ class VMwareExportVmOvf(PyVmomi):
             else:
                 vm_descriptor = vm_descriptor_result.ovfDescriptor
                 ovf_descriptor_path = os.path.join(self.ovf_dir, ovf_descriptor_name + '.ovf')
-                sha256_hash = hashlib.sha256()
-                with open(self.mf_file, 'a') as mf_handle:
-                    with open(ovf_descriptor_path, 'w') as handle:
-                        handle.write(vm_descriptor)
-                        sha256_hash.update(to_bytes(vm_descriptor))
-                    mf_handle.write('SHA256(' + os.path.basename(ovf_descriptor_path) + ')= ' + sha256_hash.hexdigest() + '\n')
+                with open(ovf_descriptor_path, 'w') as handle:
+                    handle.write(vm_descriptor)
+                digest = hashlib.sha256(to_bytes(vm_descriptor)).hexdigest()
+                manifest_entries.append('SHA256(%s)= %s\n' % (os.path.basename(ovf_descriptor_path), digest))
+                with open(self.mf_file, 'w') as mf_handle:
+                    mf_handle.writelines(manifest_entries)
                 http_nfc_lease.HttpNfcLeaseProgress(100)
                 # self.facts = http_nfc_lease.HttpNfcLeaseGetManifest()
                 http_nfc_lease.HttpNfcLeaseComplete()
