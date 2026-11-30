@@ -1,0 +1,2 @@
+bugfixes:
+  - vmware_export_ovf - replace the checksum manifest on repeated exports to the same directory to avoid duplicate and stale entries (https://github.com/ansible-collections/community.vmware/issues/2393).
