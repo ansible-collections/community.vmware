@@ -1,0 +1,2 @@
+bugfixes:
+  - vmware_all_snapshots_info - report the requested datacenter name when the inventory lookup fails to find it (https://github.com/ansible-collections/community.vmware/issues/2411).
