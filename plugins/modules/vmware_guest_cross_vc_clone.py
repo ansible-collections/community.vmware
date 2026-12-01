@@ -254,8 +254,12 @@ class CrossVCCloneManager(PyVmomi):
 
     def clone(self):
         # clone the vm/template on destination VC
-        vm_folder = find_folder_by_name(content=self.destination_content, folder_name=self.params['destination_vm_folder'])
-        if not vm_folder:
+        folder_name = self.params['destination_vm_folder']
+        if '/' in folder_name:
+            vm_folder = self.destination_content.searchIndex.FindByInventoryPath(folder_name)
+        else:
+            vm_folder = find_folder_by_name(content=self.destination_content, folder_name=folder_name)
+        if not isinstance(vm_folder, vim.Folder):
             self.module.fail_json(msg="Destination folder does not exist. Please refer to the documentation to correctly specify the folder.")
         vm_name = self.params['destination_vm_name']
         task = self.vm_obj.Clone(folder=vm_folder, name=vm_name, spec=self.clone_spec)

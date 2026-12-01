@@ -1,0 +1,2 @@
+bugfixes:
+  - vmware_guest_cross_vc_clone - resolve destination folder inventory paths when cloning a VM (https://github.com/ansible-collections/community.vmware/issues/1500).
