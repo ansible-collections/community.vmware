@@ -118,6 +118,7 @@ import socket
 import traceback
 
 from ansible.module_utils.basic import AnsibleModule
+from urllib.error import URLError
 from urllib.parse import urlencode, quote
 from ansible.module_utils.common.text.converters import to_native
 from ansible.module_utils.urls import open_url
@@ -197,16 +198,22 @@ def main():
         r = open_url(url, data=data, headers=headers, method='PUT', timeout=timeout,
                      url_username=username, url_password=password, validate_certs=validate_certs,
                      force_basic_auth=True)
+    except URLError as e:
+        module.fail_json(msg=to_native(e), status=None, errno=None,
+                         reason=to_native(e), url=url, exception=traceback.format_exc())
     except socket.error as e:
         if isinstance(e.args, tuple):
             if len(e.args) > 0:
-                if e[0] == errno.ECONNRESET:
+                if e.args[0] == errno.ECONNRESET:
                     # vSphere resets connection if the file is in use and cannot be replaced
-                    module.fail_json(msg='Failed to upload, image probably in use', status=None, errno=e[0], reason=to_native(e), url=url)
+                    module.fail_json(msg='Failed to upload, image probably in use', status=None, errno=e.args[0], reason=to_native(e), url=url)
+                else:
+                    module.fail_json(msg=to_native(e), status=None, errno=e.args[0] if isinstance(e.args[0], int) else None,
+                                     reason=to_native(e), url=url, exception=traceback.format_exc())
             else:
                 module.fail_json(msg=to_native(e))
         else:
-            module.fail_json(msg=str(e), status=None, errno=e[0], reason=str(e),
+            module.fail_json(msg=str(e), status=None, errno=getattr(e, 'errno', None), reason=str(e),
                              url=url, exception=traceback.format_exc())
     except Exception as e:
         error_code = -1
