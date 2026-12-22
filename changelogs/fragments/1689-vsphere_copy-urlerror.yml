@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - vsphere_copy - handle ``URLError`` and other socket errors raised by ``open_url`` so the module fails with a proper error message instead of an uncaught ``TypeError`` (https://github.com/ansible-collections/community.vmware/issues/1689).
