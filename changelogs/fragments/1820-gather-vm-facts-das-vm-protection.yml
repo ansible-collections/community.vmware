@@ -1,3 +1,2 @@
 bugfixes:
   - vmware module_utils - read ``vm.summary`` and ``dasVmProtection`` once in ``gather_vm_facts()`` to prevent sporadic ``AttributeError`` when a VM changes state between property reads (https://github.com/ansible-collections/community.vmware/issues/1820).
-  
