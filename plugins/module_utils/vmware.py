@@ -408,12 +408,13 @@ def _get_vm_prop(vm, attributes):
 
 def gather_vm_facts(content, vm):
     """ Gather facts from vim.VirtualMachine object. """
+    summary = vm.summary
     facts = {
         'module_hw': True,
         'hw_name': vm.config.name,
-        'hw_power_status': vm.summary.runtime.powerState,
-        'hw_guest_full_name': vm.summary.guest.guestFullName,
-        'hw_guest_id': vm.summary.guest.guestId,
+        'hw_power_status': summary.runtime.powerState,
+        'hw_guest_full_name': summary.guest.guestFullName,
+        'hw_guest_id': summary.guest.guestId,
         'hw_product_uuid': vm.config.uuid,
         'hw_processor_count': vm.config.hardware.numCPU,
         'hw_cores_per_socket': vm.config.hardware.numCoresPerSocket,
@@ -429,9 +430,9 @@ def gather_vm_facts(content, vm):
         'instance_uuid': vm.config.instanceUuid,
         'guest_tools_status': _get_vm_prop(vm, ('guest', 'toolsRunningStatus')),
         'guest_tools_version': _get_vm_prop(vm, ('guest', 'toolsVersion')),
-        'guest_question': json.loads(json.dumps(vm.summary.runtime.question, cls=VmomiJSONEncoder.VmomiJSONEncoder,
+        'guest_question': json.loads(json.dumps(summary.runtime.question, cls=VmomiJSONEncoder.VmomiJSONEncoder,
                                                 sort_keys=True, strip_dynamic=True)),
-        'guest_consolidation_needed': vm.summary.runtime.consolidationNeeded,
+        'guest_consolidation_needed': summary.runtime.consolidationNeeded,
         'ipv4': None,
         'ipv6': None,
         'annotation': vm.config.annotation,
@@ -445,9 +446,9 @@ def gather_vm_facts(content, vm):
     }
 
     # facts that may or may not exist
-    if vm.summary.runtime.host:
+    host = summary.runtime.host
+    if host:
         try:
-            host = vm.summary.runtime.host
             facts['hw_esxi_host'] = host.summary.config.name
             facts['hw_cluster'] = host.parent.name if host.parent and isinstance(host.parent, vim.ClusterComputeResource) else None
 
@@ -456,8 +457,9 @@ def gather_vm_facts(content, vm):
             # proceed without this value. This value does not contribute or hamper
             # provisioning or power management operations.
             pass
-    if vm.summary.runtime.dasVmProtection:
-        facts['hw_guest_ha_state'] = vm.summary.runtime.dasVmProtection.dasProtected
+    das_vm_protection = summary.runtime.dasVmProtection
+    if das_vm_protection:
+        facts['hw_guest_ha_state'] = das_vm_protection.dasProtected
 
     datastores = vm.datastore
     for ds in datastores:
@@ -486,7 +488,7 @@ def gather_vm_facts(content, vm):
 
     cfm = content.customFieldsManager
     # Resolve custom values
-    for value_obj in vm.summary.customValue:
+    for value_obj in summary.customValue:
         kn = value_obj.key
         if cfm is not None and cfm.field:
             for f in cfm.field:
@@ -560,7 +562,7 @@ def gather_vm_facts(content, vm):
 
     # Gather vTPM information
     facts['tpm_info'] = {
-        'tpm_present': vm.summary.config.tpmPresent if hasattr(vm.summary.config, 'tpmPresent') else None,
+        'tpm_present': summary.config.tpmPresent if hasattr(summary.config, 'tpmPresent') else None,
         'provider_id': vm.config.keyId.providerId.id if vm.config.keyId else None
     }
     return facts
